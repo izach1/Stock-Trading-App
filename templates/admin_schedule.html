@@ -17,13 +17,6 @@
         By default the market is open weekdays 9:00 AM - 5:00 PM. The dates below override that
         default for a specific day, either with special hours or a full-day closure (holiday).
     </p>
-    <form method="POST" action="{{ url_for('admin_toggle_market') }}" class="mb-4">
-        <span class="me-2">Market is <strong>{{ 'open' if market_open else 'closed' }}</strong></span>
-        <button type="submit" class="btn btn-sm {{ 'btn-danger' if market_open else 'btn-success' }}">
-            {{ 'Close market' if market_open else 'Open Market' }} (testing)
-        </button>
-    </form>
-
     <div class="card mb-4">
         <div class="card-body">
             <h2 class="card-title h5">Add or update a date</h2>
