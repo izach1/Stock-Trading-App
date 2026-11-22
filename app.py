@@ -320,86 +320,11 @@ def market_day_start_utc():
     midnight = market_now().replace(hour=0, minute=0, second=0, microsecond=0)
     return midnight.astimezone(timezone.utc).replace(tzinfo=None)
 
-
-# One row per stock with today's change and the change since launch.
-# Two queries no matter how many stocks there are.
-def market_overview():
-    stocks = Stock.query.order_by(Stock.ticker).all()
-
-    # When each stock's newest price from before today was recorded
-    latest = (
-        db.session.query(
-            PriceHistory.stock_id.label("stock_id"),
-            db.func.max(PriceHistory.timestamp).label("timestamp"),
-        )
-        .filter(PriceHistory.timestamp < market_day_start_utc())
-        .group_by(PriceHistory.stock_id)
-        .subquery()
-    )
-    # The price at that moment is the previous close
-    previous_close = dict(
-        db.session.query(PriceHistory.stock_id, PriceHistory.price)
-        .join(
-            latest,
-            db.and_(
-                PriceHistory.stock_id == latest.c.stock_id,
-                PriceHistory.timestamp == latest.c.timestamp,
-            ),
-        )
-        .all()
-    )
-
-    rows = []
-    for stock in stocks:
-        # A stock created today has no previous close, so compare with its launch price
-        close = previous_close.get(stock.id, stock.initial_price)
-        rows.append({
-            "stock": stock,
-            "day_pct": percent_change(stock.current_price, close),
-            "launch_pct": percent_change(stock.current_price, stock.initial_price),
-            "market_cap": stock.current_price * stock.shares_outstanding,
-        })
-    return rows
-
-
-# HOME - Public market page, the same for visitors and logged-in users
 @app.route("/")
 def index():
-    rows = market_overview()
-    gainers = sorted(
-        (row for row in rows if row["day_pct"] > 0),
-        key=lambda row: row["day_pct"], reverse=True,
-    )
-    losers = sorted(
-        (row for row in rows if row["day_pct"] < 0),
-        key=lambda row: row["day_pct"],
-    )
-
-    # Every stock is already loaded for the movers, so the search just filters that list
-    search = request.args.get("q", "").strip()
-    listed = rows
-    if search:
-        needle = search.lower()
-        listed = [
-            row for row in rows
-            if needle in row["stock"].ticker.lower()
-            or needle in row["stock"].company_name.lower()
-        ]
-
-    return render_template(
-        "home.html",
-        market_open=is_market_open(),
-        market_forced=market_switch is not None,
-        today_hours=todays_hours(),
-        market_tz=market_now().tzname(),
-        rows=listed,
-        search=search,
-        stock_count=len(rows),
-        up_count=len(gainers),
-        down_count=len(losers),
-        gainers=gainers[:3],
-        losers=losers[:3],
-    )
+    if current_user.is_authenticated:
+        return redirect(url_for("portfolio"))
+    return redirect(url_for("login"))
 
 # What the shares the user owns now were worth at each price change since they first
 # bought them. Same shape as a stock's history, so drawChart() can draw it.
