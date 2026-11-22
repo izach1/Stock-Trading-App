@@ -4,8 +4,7 @@
     <h1>My Portfolio</h1>
     <dl class="sheet totals">
         <div><dt>Cash</dt><dd>${{ "{:,.2f}".format(current_user.cash_balance) }}</dd></div>
-        <div><dt>Stock value</dt><dd>${{ "{:,.2f}".format(stock_value) }}</dd></div>
-        <div><dt>Total</dt><dd>${{ "{:,.2f}".format(current_user.cash_balance + stock_value) }}</dd></div>
+        <div><dt>Portfolio Value</dt><dd>${{ "{:,.2f}".format(stock_value) }}</dd></div>
     </dl>
 
     {% if holdings %}
@@ -59,7 +58,7 @@
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
                 <div class="modal-body">
-                    <div class="row">
+                    <div class="row" id="sellStepForm">
                         <div class="col-md-6">
                             <p>Current Stocks Owned:<strong>   <span id="sellShare"></span></strong></p>
                             {% if not market_open %}
@@ -83,10 +82,25 @@
                             {% include '_stock_stats.html' %}
                         </div>
                     </div>
+                    <div id="sellStepConfirm" class="d-none">
+                        <p class="lead mb-3">
+                            You're about to sell <strong><span id="confirmShares"></span> shares of <span id="confirmTicker"></span></strong>.
+                        </p>
+                        <table class="table table-sm mb-0">
+                            <tr><td>Price per share</td><td class="text-end">$<span id="confirmPrice"></span></td></tr>
+                            <tr class="fw-bold"><td>You'll receive</td><td class="text-end">$<span id="confirmProceeds"></span></td></tr>
+                            <tr><td>Balance after</td><td class="text-end">$<span id="confirmCashAfter"></span></td></tr>
+                            <tr><td>Total gain / loss</td><td class="text-end" id="confirmGain"></td></tr>
+                        </table>
+                    </div>
                 </div>
                 <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    {# Step one: enter shares #}
+                    <button type="button" class="btn btn-secondary" id="sellCancel" data-bs-dismiss="modal">Cancel</button>
                     <button type="submit" class="btn btn-danger {{ '' if market_open else 'd-none' }}" id="sellConfirm">Sell</button>
+                    {# Step two: confirm #}
+                    <button type="button" class="btn btn-secondary d-none" id="sellBack">Back</button>
+                    <button type="submit" class="btn btn-danger d-none" id="sellSubmit">Confirm sale</button>
                 </div>
             </form>
         </div>
@@ -121,6 +135,7 @@
             document.getElementById('sellForm').action = button.dataset.url;
             // Clear the last entry
             document.getElementById('sellQuantity').value = '';
+            showStep(false);
             tickUrl = button.dataset.tickUrl;
             tickPopup();
             if (MARKET_OPEN) {
@@ -162,6 +177,56 @@
             document.getElementById('sellShare').parentElement.classList.toggle('text-danger', quantity > data.shares_owned);
             document.getElementById('sellConfirm').disabled = !data.can_sell;
         }
+        
+        const sellForm = document.getElementById('sellForm');
+        // True while the summary is showing
+        let confirming = false;
+
+        // Switch the popup between entering shares (false) and the summary (true)
+        function showStep(confirm) {
+            confirming = confirm;
+            document.getElementById('sellStepForm').classList.toggle('d-none', confirm);
+            document.getElementById('sellStepConfirm').classList.toggle('d-none', !confirm);
+            document.getElementById('sellCancel').classList.toggle('d-none', confirm);
+            // Sell stays hidden when the market is closed, same as before
+            document.getElementById('sellConfirm').classList.toggle('d-none', confirm || !MARKET_OPEN);
+            document.getElementById('sellBack').classList.toggle('d-none', !confirm);
+            document.getElementById('sellSubmit').classList.toggle('d-none', !confirm);
+        }
+
+        // Copy the numbers from step one into the summary
+        function fillSummary() {
+            document.getElementById('confirmShares').textContent = document.getElementById('sellQuantity').value;
+            document.getElementById('confirmTicker').textContent = document.getElementById('sellTicker').textContent;
+            document.getElementById('confirmPrice').textContent = document.getElementById('sellPrice').textContent;
+            document.getElementById('confirmProceeds').textContent = document.getElementById('sellProceed').textContent;
+            document.getElementById('confirmCashAfter').textContent = document.getElementById('sellCashAfter').textContent;
+            // Copy the colour too, so a gain stays green and a loss stays red
+            const gain = document.getElementById('sellTotalGain');
+            const confirmGain = document.getElementById('confirmGain');
+            confirmGain.textContent = gain.textContent;
+            confirmGain.className = gain.className;
+        }
+
+        sellForm.addEventListener('submit', function (event) {
+            // On the summary, let the form go to the server
+            if (confirming) return;
+
+            // On step one, show the summary instead of selling
+            event.preventDefault();
+            if (document.getElementById('sellConfirm').disabled) return;
+            clearInterval(tickTimer);  // freeze the price so the summary matches what they'll get
+            fillSummary();
+            showStep(true);
+        });
+
+        // Back: return to the shares box and start the price moving again
+        document.getElementById('sellBack').addEventListener('click', function () {
+            showStep(false);
+            if (MARKET_OPEN) {
+                tickTimer = setInterval(tickPopup, TICK_MS);
+            }
+        });
 
         // Value of the user's holdings over time, green if it went up
         const valueHistory = JSON.parse('{{ value_history|tojson }}');
