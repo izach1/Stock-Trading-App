@@ -53,7 +53,7 @@
                     <p class="hero-status">
                         <span class="status-dot {{ 'is-open' if market_open }}"></span>
                         {% if market_forced %}
-                            Market {{ 'open' if market_open else 'closed' }} (admin test switch)
+                            Market {{ 'open' if market_open else 'closed' }}
                         {% elif market_open %}
                             Market open until {{ today_hours[1].strftime('%H:%M') }} {{ market_tz }}
                         {% elif today_hours %}
